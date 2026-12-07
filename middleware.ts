@@ -16,5 +16,5 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // Protect everything except the login and invite pages, Next.js assets and the favicon.
-  matcher: ["/((?!login|invite/|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!login|invite/|api/jobs/|_next/static|_next/image|favicon.ico).*)"],
 };

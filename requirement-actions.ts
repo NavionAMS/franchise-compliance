@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   brands,
   coverageLimits,
+  coverageLines,
   coverageRequirements,
   endorsementRequirements,
   franchisees,
@@ -22,7 +23,8 @@ import { recordAudit } from "./audit";
 import { actor, DENIED, firstIssue, isResult, text, type ActionResult } from "./action-helpers";
 import type { CurrentUser } from "./auth";
 import { canAccessFranchisee, canAccessFranchisor } from "./permissions";
-import { COVERAGE_TYPES, ENDORSEMENT_TYPES, parseDollars } from "./coverage";
+import { COVERAGE_TYPES, ENDORSEMENT_TYPES, canonicalCoverage, parseDollars } from "./coverage";
+import { coverageChoices } from "./requirements-db";
 import { recheckFranchisee, recheckFranchisor, safely } from "./compliance-db";
 
 const reqPath = (franchisorId: string) => `/franchisors/${franchisorId}/requirements`;
@@ -73,6 +75,67 @@ export async function addBrand(_: ActionResult, fd: FormData) {
 }
 export async function addSizeTier(_: ActionResult, fd: FormData) {
   return addNamed("sizeTier", fd);
+}
+
+// ---------- Coverage lines ----------
+
+const LineForm = z.object({
+  franchisorId: text("Franchisor"),
+  name: text("Coverage name", 100),
+  aliases: z.string().max(500).optional(),
+});
+
+// Adds a coverage line beyond the standard list, e.g. "Food Contamination",
+// with other names it may be printed under on certificates.
+export async function addCoverageLine(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await actor("requirements.edit");
+  if (isResult(user)) return user;
+  const parsed = LineForm.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  const { franchisorId, name } = parsed.data;
+  if (!canAccessFranchisor(user, franchisorId)) return DENIED;
+  const known = canonicalCoverage(name);
+  if ((COVERAGE_TYPES as readonly string[]).includes(known)) {
+    return { error: `"${name}" is already on the standard list as ${known}. Choose it when adding a coverage.` };
+  }
+  const aliases = [...new Set((parsed.data.aliases ?? "").split(",").map((a) => a.trim()).filter(Boolean))].slice(0, 10);
+  const [row] = await db.insert(coverageLines).values({ franchisorId, name, aliases }).onConflictDoNothing().returning();
+  if (!row) return { error: `"${name}" already exists.` };
+  await recordAudit({
+    actorId: user.id,
+    franchisorId,
+    action: "coverage_line.create",
+    entityType: "CoverageLine",
+    entityId: row.id,
+    details: { name, aliases },
+  });
+  revalidatePath(reqPath(franchisorId), "layout");
+  return { ok: `Added ${name}. You can now require it in any rule set.` };
+}
+
+export async function removeCoverageLine(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await actor("requirements.edit");
+  if (isResult(user)) return user;
+  const line = await db.query.coverageLines.findFirst({ where: eq(coverageLines.id, String(fd.get("id") ?? "")) });
+  if (!line || !canAccessFranchisor(user, line.franchisorId)) return DENIED;
+  const used = await db
+    .select({ id: coverageRequirements.id })
+    .from(coverageRequirements)
+    .innerJoin(requirementSets, eq(coverageRequirements.setId, requirementSets.id))
+    .where(and(eq(requirementSets.franchisorId, line.franchisorId), eq(coverageRequirements.coverageType, line.name)))
+    .limit(1);
+  if (used.length) return { error: `${line.name} is used in a rule set. Remove it there first.` };
+  await db.delete(coverageLines).where(eq(coverageLines.id, line.id));
+  await recordAudit({
+    actorId: user.id,
+    franchisorId: line.franchisorId,
+    action: "coverage_line.delete",
+    entityType: "CoverageLine",
+    entityId: line.id,
+    details: { name: line.name },
+  });
+  revalidatePath(reqPath(line.franchisorId), "layout");
+  return { ok: `Removed ${line.name}.` };
 }
 
 // ---------- Requirement sets ----------
@@ -157,7 +220,7 @@ const LIMIT_ROWS = 6;
 
 const CoverageForm = z.object({
   setId: text("Set"),
-  coverageType: z.enum(COVERAGE_TYPES, { errorMap: () => ({ message: "Choose a coverage." }) }),
+  coverageType: text("Coverage"),
   mode: z.enum(["required", "not_required"]),
   statutory: z.string().optional(),
   umbrellaCounts: z.string().optional(),
@@ -170,6 +233,7 @@ export async function addCoverage(_: ActionResult, fd: FormData): Promise<Action
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const set = await editableSet(user, parsed.data.setId);
   if (!set) return DENIED;
+  if (!(await coverageChoices(set.franchisorId)).includes(parsed.data.coverageType)) return { error: "Choose a coverage." };
   const required = parsed.data.mode === "required";
   if (!required && set.scopeType === "FRANCHISE") {
     return { error: "Franchise-wide coverages are always required. Use a specific rule set to exempt someone." };
@@ -236,7 +300,7 @@ export async function removeCoverage(_: ActionResult, fd: FormData): Promise<Act
 
 const EndorsementForm = z.object({
   setId: text("Set"),
-  coverageType: z.enum(COVERAGE_TYPES, { errorMap: () => ({ message: "Choose a coverage." }) }),
+  coverageType: text("Coverage"),
   endorsementType: z.enum(ENDORSEMENT_TYPES, { errorMap: () => ({ message: "Choose an endorsement." }) }),
   wording: z.string().trim().max(500).optional(),
   mode: z.enum(["required", "not_required"]),
@@ -249,6 +313,7 @@ export async function addEndorsement(_: ActionResult, fd: FormData): Promise<Act
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const set = await editableSet(user, parsed.data.setId);
   if (!set) return DENIED;
+  if (!(await coverageChoices(set.franchisorId)).includes(parsed.data.coverageType)) return { error: "Choose a coverage." };
   const required = parsed.data.mode === "required";
   if (!required && set.scopeType === "FRANCHISE") {
     return { error: "Franchise-wide endorsements are always required. Use a specific rule set to exempt someone." };
@@ -310,7 +375,7 @@ export async function setLocationBrand(_: ActionResult, fd: FormData): Promise<A
     entityId: loc.id,
     details: { brandId },
   });
-  after(() => safely(() => recheckFranchisee(loc.franchiseeId)));
+  after(() => safely(() => recheckFranchisee(loc.franchiseeId, { trigger: "classification" })));
   revalidatePath(`/franchisees/${loc.franchiseeId}`);
   return { ok: "Brand saved." };
 }
@@ -334,7 +399,7 @@ export async function setFranchiseeSizeTier(_: ActionResult, fd: FormData): Prom
     entityId: f.id,
     details: { sizeTierId },
   });
-  after(() => safely(() => recheckFranchisee(f.id)));
+  after(() => safely(() => recheckFranchisee(f.id, { trigger: "classification" })));
   revalidatePath(`/franchisees/${f.id}`);
   return { ok: "Size saved." };
 }

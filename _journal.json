@@ -43,6 +43,20 @@
       "when": 1796681679868,
       "tag": "0005_umbrella_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796682121627,
+      "tag": "0006_coverage_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796682241336,
+      "tag": "0007_emails",
+      "breakpoints": true
     }
   ]
 }

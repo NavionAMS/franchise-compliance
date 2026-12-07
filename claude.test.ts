@@ -29,6 +29,13 @@ describe("readCertificateWithClaude", () => {
     expect(req.messages[0].content[0]).toMatchObject({ type: "document", source: { media_type: "application/pdf" } });
   });
 
+  it("tells the reader about the franchisor's own coverage lines", async () => {
+    create.mockResolvedValue({ content: [{ type: "tool_use", input: sampleCertificate("clean") }] });
+    await readCertificateWithClaude(Buffer.from("%PDF-"), "application/pdf", [{ name: "Food Contamination", aliases: ["Spoilage"] }]);
+    const text = create.mock.calls[0][0].messages[0].content[1].text;
+    expect(text).toContain("Food Contamination (may be printed as Spoilage)");
+  });
+
   it("sends images as image blocks", async () => {
     create.mockResolvedValue({ content: [{ type: "tool_use", input: sampleCertificate("clean") }] });
     await readCertificateWithClaude(Buffer.from([0xff, 0xd8, 0xff]), "image/jpeg");

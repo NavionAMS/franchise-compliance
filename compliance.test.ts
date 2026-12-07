@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalLimit, checkCompliance, fingerprint, type Evidence } from "./compliance";
+import { canonicalLimit, checkCompliance, daysBetween, fingerprint, reminderStage, requiredPolicies, type Evidence } from "./compliance";
 import { resolveRequirements, type RuleSet } from "./requirements";
 import { sampleCertificate, sampleEndorsement } from "./reading/sample";
 
@@ -209,6 +209,27 @@ describe("checkCompliance", () => {
     });
   });
 
+  it("matches coverages printed under other names, including franchisor-defined lines", () => {
+    const rules: RuleSet = {
+      ...franchise,
+      certificateHolder: null,
+      endorsements: [],
+      coverages: [
+        { coverageType: "Professional Liability", required: true, statutory: false, limits: [{ limitName: "Each claim", minAmount: 1_000_000 }] },
+        { coverageType: "Food Contamination", required: true, statutory: false, limits: [{ limitName: "Limit", minAmount: 50_000 }] },
+      ],
+    };
+    const eff = resolveRequirements([rules], { locationId: "L1", brandId: null, sizeTierId: null });
+    const ev = evidence();
+    const p = ev.certificates[0].data.policies;
+    p.push({ ...p[0], coverageType: { value: "Errors & Omissions", confidence: 1 }, limits: [{ limitName: "Each claim", amount: { value: 1_000_000, confidence: 1 } }] });
+    p.push({ ...p[0], coverageType: { value: "Spoilage", confidence: 1 }, limits: [{ limitName: "Limit", amount: { value: 75_000, confidence: 1 } }] });
+    const lines = [{ name: "Food Contamination", aliases: ["Spoilage", "Food Spoilage"] }];
+    expect(checkCompliance(eff, ev, TODAY, lines)).toEqual([]);
+    // Without the franchisor's alias, "Spoilage" isn't recognized.
+    expect(checkCompliance(eff, ev, TODAY).map((f) => f.code)).toEqual(["MISSING_COVERAGE"]);
+  });
+
   it("flags statutory limits that aren't marked", () => {
     const ev = evidence();
     ev.certificates[0].data.policies[1].statutory.value = false;
@@ -239,5 +260,35 @@ describe("checkCompliance", () => {
     const c = fingerprint("L1", { code: "LIMIT_TOO_LOW", item: "GL: Each occurrence", required: "At least $2,000,000" });
     expect(a).toBe(b);
     expect(a).not.toBe(c);
+  });
+});
+
+describe("expirations", () => {
+  it("reminder stages: 90, 60, 30, 10 and the day itself", () => {
+    expect(reminderStage(91)).toBeNull();
+    expect(reminderStage(90)).toBe(90);
+    expect(reminderStage(75)).toBe(90);
+    expect(reminderStage(60)).toBe(60);
+    expect(reminderStage(31)).toBe(60);
+    expect(reminderStage(30)).toBe(30);
+    expect(reminderStage(11)).toBe(30);
+    expect(reminderStage(10)).toBe(10);
+    expect(reminderStage(1)).toBe(10);
+    expect(reminderStage(0)).toBe(0);
+    expect(reminderStage(-1)).toBeNull();
+  });
+
+  it("counts days between dates", () => {
+    expect(daysBetween("2026-12-01", "2027-03-01")).toBe(90);
+    expect(daysBetween("2026-03-01", "2026-03-01")).toBe(0);
+    expect(daysBetween("2026-03-02", "2026-03-01")).toBe(-1);
+  });
+
+  it("lists the counted policy for each required coverage", () => {
+    const y = new Date().getFullYear();
+    expect(requiredPolicies(effective, evidence()).map((p) => [p.coverageType, p.policyNumber, p.expirationDate])).toEqual([
+      ["General Liability", "GL-1234567", `${y + 1}-03-01`],
+      ["Workers Compensation", "WC-7654321", `${y + 1}-03-01`],
+    ]);
   });
 });

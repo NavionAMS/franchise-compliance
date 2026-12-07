@@ -73,6 +73,8 @@ export const locations = pgTable(
     address: text("address").notNull(),
     brandId: text("brand_id").references(() => brands.id),
     complianceCheckedAt: timestamp("compliance_checked_at", { withTimezone: true }),
+    // Which specific rules applied at the last check (to notice changes).
+    overridesSignature: text("overrides_signature"),
     openDate: timestamp("open_date", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -145,6 +147,20 @@ export const invites = pgTable(
 );
 
 // ---------- Requirements (step 3) ----------
+
+// Extra coverage lines a franchisor requires beyond the standard list (e.g.
+// "Food Contamination"), with other names it may appear under on certificates.
+export const coverageLines = pgTable(
+  "coverage_lines",
+  {
+    id: id(),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    name: text("name").notNull(),
+    aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("coverage_lines_franchisor_name_uq").on(t.franchisorId, t.name)],
+);
 
 export const scopeTypeEnum = pgEnum("requirement_scope", ["FRANCHISE", "BRAND", "SIZE_TIER", "LOCATION"]);
 
@@ -370,6 +386,54 @@ export const deficiencies = pgTable(
     index("deficiencies_franchisee_idx").on(t.franchiseeId, t.status),
     index("deficiencies_franchisor_idx").on(t.franchisorId, t.status),
   ],
+);
+
+// ---------- Email (step 6) ----------
+
+export const emailStatusEnum = pgEnum("email_status", ["PENDING", "SENT", "FAILED"]);
+
+// Outbox: every email is written here first, then sent. Nothing is lost if
+// sending fails, and everything sent can be looked up later.
+export const emails = pgTable(
+  "emails",
+  {
+    id: id(),
+    kind: text("kind").notNull(), // e.g. "expiration_reminder"
+    toAddress: text("to_address").notNull(),
+    subject: text("subject").notNull(),
+    text: text("text").notNull(),
+    html: text("html").notNull(),
+    franchisorId: text("franchisor_id").references(() => franchisors.id),
+    franchiseeId: text("franchisee_id").references(() => franchisees.id),
+    // Same key = same email; it is only ever created once.
+    dedupeKey: text("dedupe_key"),
+    status: emailStatusEnum("status").notNull().default("PENDING"),
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
+    attempts: bigint("attempts", { mode: "number" }).notNull().default(0),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("emails_dedupe_uq").on(t.dedupeKey),
+    index("emails_pending_idx").on(t.status, t.sendAfter),
+    index("emails_franchisor_idx").on(t.franchisorId, t.createdAt),
+  ],
+);
+
+// Expiration reminders and lapse notices already sent, so each goes out once.
+export const reminderLog = pgTable(
+  "reminder_log",
+  {
+    id: id(),
+    franchiseeId: text("franchisee_id").notNull().references(() => franchisees.id),
+    coverageType: text("coverage_type").notNull(),
+    policyNumber: text("policy_number").notNull(),
+    expirationDate: date("expiration_date").notNull(),
+    stage: text("stage").notNull(), // "90", "60", "30", "10", "0" or "lapse"
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("reminder_log_uq").on(t.franchiseeId, t.coverageType, t.policyNumber, t.expirationDate, t.stage)],
 );
 
 export const auditLogRelations = relations(auditLog, ({ one }) => ({

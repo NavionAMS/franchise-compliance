@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { franchisees, locations, requirementSets } from "@/db/schema";
+import { coverageLines, franchisees, locations, requirementSets } from "@/db/schema";
+import { COVERAGE_TYPES, type CoverageLine } from "./coverage";
 import { db } from "./db";
 import { resolveRequirements, type Effective, type RuleSet } from "./requirements";
 
@@ -10,6 +11,17 @@ export async function ensureFranchiseSet(franchisorId: string) {
     .insert(requirementSets)
     .values({ franchisorId, scopeType: "FRANCHISE", scopeId: null })
     .onConflictDoNothing();
+}
+
+// A franchisor's own coverage lines (beyond the standard list).
+export async function loadCoverageLines(franchisorId: string): Promise<CoverageLine[]> {
+  const rows = await db.select().from(coverageLines).where(eq(coverageLines.franchisorId, franchisorId));
+  return rows.map((r) => ({ name: r.name, aliases: r.aliases })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Every coverage name a franchisor can require: standard ones plus its own.
+export async function coverageChoices(franchisorId: string): Promise<string[]> {
+  return [...COVERAGE_TYPES, ...(await loadCoverageLines(franchisorId)).map((l) => l.name)];
 }
 
 // All of a franchisor's requirement sets, in the shape the resolver uses.

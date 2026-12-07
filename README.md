@@ -93,6 +93,26 @@ Later phases: help pulling requirements out of an FDD, agent logins, franchisor 
 - The franchisor can approve a deficiency, edit its wording (then approved), dismiss it with a reason, or reopen a dismissed one. A dismissed deficiency that's still found comes back as Open when a newer certificate is accepted. The franchisee sees open and approved deficiencies (in the franchisor's wording when edited), not dismissed ones.
 - The franchisor's franchisee list shows each franchisee's count of open deficiencies.
 
+**Step 6 (automatic emails) is done:**
+
+| Email | To | When |
+| --- | --- | --- |
+| Certificate uploaded (with compliance result) | Franchisor | After an upload is read and accepted automatically |
+| Review needed | Franchisor | When readings are uncertain or a document can't be read |
+| Re-upload request | Franchisee | When the franchisor asks for a clearer or correct copy |
+| Deficiency list | Franchisee and franchisor | As soon as new deficiencies are found (after an upload, the franchisor's list is in the upload email) |
+| Updated deficiency list | Franchisee | After the franchisor approves, edits, dismisses or reopens; waits 10 minutes so a run of decisions sends one email |
+| Specific rule applied | Franchisee and franchisor | When a location, brand or size rule starts replacing franchise-wide rules for a location |
+| Expiration reminder | Franchisee only | 90, 60, 30 and 10 days before, and on the day; each once; stops when a renewal is uploaded |
+| Lapse notice | Franchisor | The day after a required policy expires with no renewal |
+| Monthly expiration list | Franchisor | First daily run of each month: coverage expiring through the end of next month, plus lapsed coverage |
+
+- Franchisee emails go to the franchisee's reminder email and its active users; franchisor emails go to the franchisor's active users.
+- Every email is written to an outbox first (`emails` table) and then sent by SMTP; failures are retried with back-off. Brokerage admins and franchisors can read them on the **Emails** page.
+- Scheduling: call `POST /api/jobs/daily` once a day and `POST /api/jobs/frequent` every 5 minutes, with header `Authorization: Bearer <JOB_SECRET>`. Both are safe to repeat: nothing is sent twice. Any scheduler works (cron with curl, your host's scheduled jobs, etc.).
+
+**Franchisor coverage lines:** besides the standard list, a franchisor can add its own coverage lines (e.g. Food Contamination) with other names they may be printed under, then require them in any rule set. The reader is told about them, and the compliance check recognizes them. Built-in coverages also recognize common alternate names (E&O for Professional Liability, CGL, Excess, etc.).
+
 Two-factor login is planned but not built yet.
 
 ## Running it locally
@@ -125,6 +145,9 @@ src/lib/upload-actions.ts upload, accept readings, request re-upload
 src/lib/compliance.ts     compliance checks (unit tested)
 src/lib/compliance-db.ts  re-checks and deficiency records
 src/lib/compliance-actions.ts  approve / edit / dismiss / reopen, re-check now
+src/lib/email/            email wording (unit tested), outbox and sending, who gets what
+src/lib/jobs.ts           daily job: re-checks, reminders, lapse notices, monthly list
+src/app/api/jobs/         scheduled job endpoints
 src/lib/reading/          certificate/endorsement reading, confidence rules (unit tested)
 src/lib/storage.ts        encrypted file storage
 src/lib/file-check.ts     upload type/size checks (unit tested)

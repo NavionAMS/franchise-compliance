@@ -17,6 +17,7 @@ import { checkFile, cleanFileName, MAX_ENDORSEMENTS } from "./file-check";
 import { putFile } from "./storage";
 import { processSubmission } from "./reading/process";
 import { recheckFranchisee, safely } from "./compliance-db";
+import { notifyReuploadRequested } from "./email/notify";
 import { confidenceThreshold, flattenCertificate, flattenEndorsement } from "./reading/fields";
 import type { StoredExtraction } from "./reading/types";
 
@@ -97,7 +98,6 @@ export async function uploadSubmission(_: ActionResult, fd: FormData): Promise<A
 
   // Read in the background so the franchisee isn't kept waiting.
   after(() => processSubmission(sub.id));
-  // Step 6 sends the "Certificate uploaded" email to the franchisor.
   revalidatePath(`/franchisees/${franchiseeId}`);
   return { ok: "Uploaded. The documents are being read now; refresh in a minute to see the result." };
 }
@@ -144,7 +144,7 @@ export async function acceptReadings(_: ActionResult, fd: FormData): Promise<Act
     entityId: sub.id,
     details: { accepted: needed },
   });
-  after(() => safely(() => recheckFranchisee(sub.franchiseeId)));
+  after(() => safely(() => recheckFranchisee(sub.franchiseeId, { trigger: "review" })));
   revalidatePath("/review", "layout");
   revalidatePath(`/franchisees/${sub.franchiseeId}`);
   return { ok: "Readings accepted." };
@@ -173,7 +173,7 @@ export async function requestReupload(_: ActionResult, fd: FormData): Promise<Ac
     entityId: sub.id,
     details: { reason },
   });
-  // Step 6 sends the "Re-upload request" email to the franchisee.
+  after(() => safely(() => notifyReuploadRequested(sub.id)));
   revalidatePath("/review", "layout");
   revalidatePath(`/franchisees/${sub.franchiseeId}`);
   return { ok: "Re-upload requested. The franchisee will see your note." };

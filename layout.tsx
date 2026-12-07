@@ -31,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {user.role === "FRANCHISOR" && <Link href={`/franchisors/${user.franchisorId}`}>My franchise</Link>}
             {user.role === "FRANCHISOR" && <Link href={`/franchisors/${user.franchisorId}/requirements`}>Requirements</Link>}
             {user.role === "FRANCHISOR" && <Link href="/review">Review queue</Link>}
+            {(user.role === "BROKERAGE_ADMIN" || user.role === "FRANCHISOR") && <Link href="/emails">Emails</Link>}
             {user.role === "FRANCHISEE" && <Link href={`/franchisees/${user.franchiseeId}`}>My business</Link>}
           </nav>
         </div>

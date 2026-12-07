@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { COVERAGE_TYPES, ENDORSEMENT_TYPES } from "../coverage";
+import { COVERAGE_TYPES, ENDORSEMENT_TYPES, type CoverageLine } from "../coverage";
 import { CertificateSchema, EndorsementSchema, type CertificateExtraction, type EndorsementExtraction } from "./types";
 
 // Reads certificates and endorsements with Claude. The model must answer by
@@ -21,7 +21,7 @@ const str = { type: "string" };
 const date = { type: "string", description: "YYYY-MM-DD" };
 const bool = { type: "boolean" };
 
-const coverageNames = [...COVERAGE_TYPES, "Other"].join(", ");
+const coverageNames = COVERAGE_TYPES.join(", ");
 
 const certificateTool: Anthropic.Tool = {
   name: "record_certificate",
@@ -39,7 +39,7 @@ const certificateTool: Anthropic.Tool = {
         items: {
           type: "object",
           properties: {
-            coverageType: field(str, `Coverage, using one of: ${coverageNames}.`),
+            coverageType: field(str, `Coverage. Use one of these names when it fits: ${coverageNames}; otherwise the name as printed.`),
             carrier: field(str, "Insurer name (look up the insurer letter in the insurers list)."),
             policyNumber: field(str, "Policy number."),
             effectiveDate: field(date, "Policy effective date."),
@@ -85,7 +85,7 @@ const endorsementTool: Anthropic.Tool = {
     type: "object",
     properties: {
       endorsementType: field(str, `Type, using one of: ${[...ENDORSEMENT_TYPES, "Other"].join(", ")}.`),
-      coverageType: field(str, `Coverage it modifies, using one of: ${coverageNames}.`),
+      coverageType: field(str, `Coverage it modifies. Use one of these names when it fits: ${coverageNames}; otherwise the name as printed.`),
       policyNumber: field(str, "Policy number the endorsement attaches to."),
       formNumber: field(str, "Endorsement form number, e.g. CG 20 26 04 13."),
       namedParty: field(str, "Person or organization named (e.g. the additional insured)."),
@@ -128,10 +128,23 @@ async function call(tool: Anthropic.Tool, prompt: string, bytes: Buffer, mimeTyp
   return { input: use.input, model };
 }
 
-export async function readCertificateWithClaude(bytes: Buffer, mimeType: string): Promise<{ data: CertificateExtraction; model: string }> {
+// Tells the reader about a franchisor's own coverage lines so it reports them
+// under the franchisor's names.
+function linesNote(lines: CoverageLine[]): string {
+  if (!lines.length) return "";
+  const list = lines.map((l) => (l.aliases.length ? `${l.name} (may be printed as ${l.aliases.join(", ")})` : l.name)).join("; ");
+  return ` This franchisor also tracks these coverages; when a policy is one of them, use this name: ${list}.`;
+}
+
+export async function readCertificateWithClaude(
+  bytes: Buffer,
+  mimeType: string,
+  lines: CoverageLine[] = [],
+): Promise<{ data: CertificateExtraction; model: string }> {
   const { input, model } = await call(
     certificateTool,
-    "This should be a certificate of liability insurance (usually ACORD 25). Record what it shows.",
+    "This should be a certificate of insurance (usually ACORD 25). Record what it shows. Include every policy listed, including any in the description of operations or an attached schedule." +
+      linesNote(lines),
     bytes,
     mimeType,
   );
@@ -140,10 +153,15 @@ export async function readCertificateWithClaude(bytes: Buffer, mimeType: string)
   return { data: parsed.data, model };
 }
 
-export async function readEndorsementWithClaude(bytes: Buffer, mimeType: string): Promise<{ data: EndorsementExtraction; model: string }> {
+export async function readEndorsementWithClaude(
+  bytes: Buffer,
+  mimeType: string,
+  lines: CoverageLine[] = [],
+): Promise<{ data: EndorsementExtraction; model: string }> {
   const { input, model } = await call(
     endorsementTool,
-    "This should be an insurance policy endorsement (for example additional insured or waiver of subrogation). Record what it shows.",
+    "This should be an insurance policy endorsement (for example additional insured or waiver of subrogation). Record what it shows." +
+      linesNote(lines),
     bytes,
     mimeType,
   );

@@ -101,7 +101,7 @@ export async function setFranchiseeActive(_: ActionResult, fd: FormData): Promis
     entityType: "Franchisee",
     entityId: id,
   });
-  if (active) after(() => safely(() => recheckFranchisee(id)));
+  if (active) after(() => safely(() => recheckFranchisee(id, { trigger: "classification" })));
   revalidatePath(`/franchisees/${id}`);
   revalidatePath(`/franchisors/${f.franchisorId}`);
   return { ok: active ? "Franchisee reactivated." : "Franchisee deactivated." };
@@ -148,7 +148,7 @@ export async function createLocation(_: ActionResult, fd: FormData): Promise<Act
     entityId: row.id,
     details: { unitNumber, address },
   });
-  after(() => safely(() => recheckFranchisee(franchiseeId)));
+  after(() => safely(() => recheckFranchisee(franchiseeId, { trigger: "classification" })));
   revalidatePath(`/franchisees/${franchiseeId}`);
   return { ok: "Location added." };
 }

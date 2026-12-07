@@ -1,7 +1,7 @@
 // The compliance engine: compares what a location's accepted certificates
 // and endorsements show against the requirements that apply to it.
 // Pure functions (no database access), unit tested.
-import { formatDollars } from "./coverage";
+import { canonicalCoverage, formatDollars, type CoverageLine } from "./coverage";
 import { umbrellaCountsFor, type Effective } from "./requirements";
 import type { CertificateExtraction, EndorsementExtraction } from "./reading/types";
 
@@ -68,11 +68,13 @@ const sameCoverage = (a: string | null, b: string) => norm(a) === norm(b);
 
 // For each coverage type, the policy to judge by: the one with the latest
 // expiration date across all accepted certificates.
-function bestPolicies(ev: Evidence): Map<string, Policy> {
+function bestPolicies(ev: Evidence, lines: CoverageLine[]): Map<string, Policy> {
   const best = new Map<string, Policy>();
   for (const c of ev.certificates) {
     for (const p of c.data.policies) {
-      const key = norm(p.coverageType.value);
+      // Printed names like "Commercial General Liability" or "E&O" map to the
+      // requirement's name.
+      const key = norm(canonicalCoverage(p.coverageType.value, lines));
       if (!key) continue;
       const cur = best.get(key);
       if (!cur || (p.expirationDate.value ?? "") > (cur.expirationDate.value ?? "")) best.set(key, p);
@@ -92,7 +94,7 @@ function findPolicy(best: Map<string, Policy>, coverageType: string): Policy | u
 
 const nameOf = (holder: string) => norm(holder.split(/,|\n/)[0]);
 
-export function checkCompliance(effective: Effective, ev: Evidence, today: string): Finding[] {
+export function checkCompliance(effective: Effective, ev: Evidence, today: string, lines: CoverageLine[] = []): Finding[] {
   const findings: Finding[] = [];
   if (effective.coverages.length === 0) return findings;
 
@@ -108,7 +110,7 @@ export function checkCompliance(effective: Effective, ev: Evidence, today: strin
     ];
   }
 
-  const best = bestPolicies(ev);
+  const best = bestPolicies(ev, lines);
 
   // Umbrella / excess limit that can be added on top of a GL limit: its
   // "each occurrence" for per-occurrence limits, its aggregate for aggregate
@@ -229,7 +231,7 @@ export function checkCompliance(effective: Effective, ev: Evidence, today: strin
     const match = ev.endorsements.find((e) => {
       const d = e.data;
       if (norm(d.endorsementType.value) !== norm(req.endorsementType)) return false;
-      if (d.coverageType.value && !sameCoverage(d.coverageType.value, req.coverageType)) return false;
+      if (d.coverageType.value && !sameCoverage(canonicalCoverage(d.coverageType.value, lines), req.coverageType)) return false;
       // If both policy numbers are known they must agree.
       const eNo = norm(d.policyNumber.value);
       return !(eNo && policyNo && eNo !== policyNo);
@@ -254,4 +256,41 @@ export function checkCompliance(effective: Effective, ev: Evidence, today: strin
 // A changed requirement counts as a new problem; a different "found" value doesn't.
 export function fingerprint(locationId: string, f: Pick<Finding, "code" | "item" | "required">): string {
   return `${locationId}|${f.code}|${norm(f.item)}|${norm(f.required)}`;
+}
+
+// ---------- Expirations (used by the daily job) ----------
+
+export type RequiredPolicy = { coverageType: string; policyNumber: string; carrier: string; expirationDate: string };
+
+// The policy currently counted for each required coverage, with its
+// expiration date. A renewal uploaded later replaces it automatically.
+export function requiredPolicies(effective: Effective, ev: Evidence, lines: CoverageLine[] = []): RequiredPolicy[] {
+  const best = bestPolicies(ev, lines);
+  const out: RequiredPolicy[] = [];
+  for (const req of effective.coverages) {
+    const p = best.get(norm(req.coverageType));
+    if (!p?.expirationDate.value) continue;
+    out.push({
+      coverageType: req.coverageType,
+      policyNumber: p.policyNumber.value ?? "(no number)",
+      carrier: p.carrier.value ?? "",
+      expirationDate: p.expirationDate.value,
+    });
+  }
+  return out;
+}
+
+export const REMINDER_DAYS = [90, 60, 30, 10, 0] as const;
+
+export function daysBetween(fromIso: string, toIso: string): number {
+  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
+}
+
+// Which reminder is due: the smallest of 90/60/30/10/0 that is at or above
+// the days left. Each is sent once, so if a day is missed (or the franchisee
+// joins late) the reminder for the current stage still goes out, and earlier
+// stages are skipped. Null when more than 90 days remain or it has expired.
+export function reminderStage(daysLeft: number): number | null {
+  if (daysLeft < 0 || daysLeft > 90) return null;
+  return [...REMINDER_DAYS].reverse().find((d) => d >= daysLeft) ?? null;
 }

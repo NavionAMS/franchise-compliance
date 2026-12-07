@@ -8,7 +8,9 @@ import { db } from "./db";
 import { recordAudit } from "./audit";
 import { actor, DENIED, isResult, type ActionResult } from "./action-helpers";
 import { canAccessFranchisee, canAccessFranchisor } from "./permissions";
-import { recheckFranchisee } from "./compliance-db";
+import { after } from "next/server";
+import { recheckFranchisee, safely } from "./compliance-db";
+import { notifyDeficiencyListUpdated } from "./email/notify";
 
 async function liveDeficiency(id: string) {
   return db.query.deficiencies.findFirst({ where: and(eq(deficiencies.id, id), ne(deficiencies.status, "RESOLVED")) });
@@ -37,7 +39,8 @@ async function decide(
     entityId: d.id,
     details: { item: d.item, ...c.values },
   });
-  // Step 6: email the updated deficiency list to the franchisee.
+  // Decision: the franchisee automatically gets the updated list.
+  after(() => safely(() => notifyDeficiencyListUpdated(d.franchiseeId)));
   revalidatePath(`/franchisees/${d.franchiseeId}`);
   return { ok: c.ok };
 }
@@ -81,7 +84,7 @@ export async function recheckNow(_: ActionResult, fd: FormData): Promise<ActionR
   if (isResult(user)) return user;
   const f = await db.query.franchisees.findFirst({ where: eq(franchisees.id, String(fd.get("franchiseeId") ?? "")) });
   if (!f || !canAccessFranchisee(user, f)) return DENIED;
-  const r = await recheckFranchisee(f.id);
+  const r = await recheckFranchisee(f.id, { trigger: "manual" });
   revalidatePath(`/franchisees/${f.id}`);
   return { ok: `Re-checked: ${r.added} new, ${r.resolved} resolved.` };
 }
