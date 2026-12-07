@@ -5,6 +5,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { eq, like, or } from "drizzle-orm";
 import { z } from "zod";
 import { franchisees, franchisors, invites, locations, users } from "@/db/schema";
@@ -13,6 +14,7 @@ import { recordAudit } from "./audit";
 import { actor, email, firstIssue, isResult, text, type ActionResult } from "./action-helpers";
 import { canAccessFranchisee, canInvite } from "./permissions";
 import { acceptInvite, createInvite, InviteError } from "./invites";
+import { recheckFranchisee, safely } from "./compliance-db";
 
 export type { ActionResult };
 
@@ -99,6 +101,7 @@ export async function setFranchiseeActive(_: ActionResult, fd: FormData): Promis
     entityType: "Franchisee",
     entityId: id,
   });
+  if (active) after(() => safely(() => recheckFranchisee(id)));
   revalidatePath(`/franchisees/${id}`);
   revalidatePath(`/franchisors/${f.franchisorId}`);
   return { ok: active ? "Franchisee reactivated." : "Franchisee deactivated." };
@@ -145,6 +148,7 @@ export async function createLocation(_: ActionResult, fd: FormData): Promise<Act
     entityId: row.id,
     details: { unitNumber, address },
   });
+  after(() => safely(() => recheckFranchisee(franchiseeId)));
   revalidatePath(`/franchisees/${franchiseeId}`);
   return { ok: "Location added." };
 }

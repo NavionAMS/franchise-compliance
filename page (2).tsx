@@ -8,11 +8,12 @@ import { createLocation, setFranchiseeActive } from "@/lib/actions";
 import { setFranchiseeSizeTier, setLocationBrand } from "@/lib/requirement-actions";
 import { can, canAccessFranchisee } from "@/lib/permissions";
 import { effectiveForFranchisee } from "@/lib/requirements-db";
-import { SCOPE_LABEL } from "@/lib/requirements";
+import { SCOPE_LABEL, umbrellaCountsFor } from "@/lib/requirements";
 import { formatDollars } from "@/lib/coverage";
 import { ActionForm } from "@/components/ActionForm";
 import { PeopleSection } from "@/components/PeopleSection";
 import { Submissions } from "@/components/Submissions";
+import { Compliance } from "@/components/Compliance";
 
 // One franchisee: size, locations (with brand), the insurance requirements
 // that apply to each location, and its users.
@@ -121,6 +122,13 @@ export default async function FranchiseePage({ params }: { params: Promise<{ id:
         </>
       )}
 
+      <Compliance
+        viewer={user}
+        franchiseeId={id}
+        labels={new Map(effective.map((e) => [e.locationId, e.label]))}
+        hasRequirements={new Map(effective.map((e) => [e.locationId, e.effective.coverages.length > 0]))}
+      />
+
       <Submissions
         franchiseeId={id}
         canUpload={can(user, "certificate.upload") && user.franchiseeId === id && franchisee.active}
@@ -147,6 +155,9 @@ export default async function FranchiseePage({ params }: { params: Promise<{ id:
                     <td>
                       {c.statutory && <div>Statutory</div>}
                       {c.limits.map((l) => <div key={l.limitName}>{l.limitName}: {formatDollars(l.minAmount)}</div>)}
+                      {umbrellaCountsFor(c) && c.limits.length > 0 && (
+                        <div className="muted">An umbrella / excess policy can make up the difference</div>
+                      )}
                     </td>
                     <td>{SCOPE_LABEL[c.source.scopeType]}</td>
                   </tr>

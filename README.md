@@ -85,6 +85,14 @@ Later phases: help pulling requirements out of an FDD, agent logins, franchisor 
 - On the review page the franchisor sees every reading beside a link to the document. To accept, they must tick each uncertain reading; or they ask the franchisee for a clearer or correct copy, with a note the franchisee sees. An unreadable document can only be sent back.
 - For development without an API key, `READER=sample` returns fake readings (blocked in production unless `ALLOW_SAMPLE_READER=true`).
 
+**Step 5 (compliance engine) is done:**
+
+- For each location, the engine (`src/lib/compliance.ts`, unit tested) compares the accepted certificates and endorsements with the requirements that apply. It flags: no accepted certificate; a required coverage missing; a policy expired or not yet in force; statutory limits not marked; a limit not shown or below the minimum; the wrong certificate holder; a required endorsement not uploaded (or on a different policy).
+- Limit names are matched however they're printed ("EACH OCCURRENCE", "Per occurrence"...). Employers liability is read from the workers comp row, as on ACORD 25. When several accepted uploads show the same coverage, the latest-expiring policy counts. For general liability, the GL limit plus an in-force umbrella/excess limit together must meet the requirement (umbrella each-occurrence for occurrence limits, umbrella aggregate for aggregate limits). For automobile liability the same applies when the franchisor ticks "an umbrella / excess policy may count toward these limits" on the requirement; franchisees see this in the requirements that apply to them.
+- Deficiencies are stored and kept up to date: a re-check adds new ones as Open, marks fixed ones Resolved, and keeps the franchisor's decisions. Re-checks run automatically after an upload is accepted, after any requirement change, and after a location, brand or size change; staff and franchisors can also click "Re-check now".
+- The franchisor can approve a deficiency, edit its wording (then approved), dismiss it with a reason, or reopen a dismissed one. A dismissed deficiency that's still found comes back as Open when a newer certificate is accepted. The franchisee sees open and approved deficiencies (in the franchisor's wording when edited), not dismissed ones.
+- The franchisor's franchisee list shows each franchisee's count of open deficiencies.
+
 Two-factor login is planned but not built yet.
 
 ## Running it locally
@@ -114,6 +122,9 @@ src/lib/requirements.ts   which requirements apply to a location (unit tested)
 src/lib/coverage.ts       coverage, limit and endorsement names; dollar parsing
 src/lib/requirement-actions.ts  requirement builder form actions
 src/lib/upload-actions.ts upload, accept readings, request re-upload
+src/lib/compliance.ts     compliance checks (unit tested)
+src/lib/compliance-db.ts  re-checks and deficiency records
+src/lib/compliance-actions.ts  approve / edit / dismiss / reopen, re-check now
 src/lib/reading/          certificate/endorsement reading, confidence rules (unit tested)
 src/lib/storage.ts        encrypted file storage
 src/lib/file-check.ts     upload type/size checks (unit tested)

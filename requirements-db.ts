@@ -27,6 +27,7 @@ export async function loadRuleSets(franchisorId: string): Promise<RuleSet[]> {
       coverageType: c.coverageType,
       required: c.required,
       statutory: c.statutory,
+      umbrellaCounts: c.umbrellaCounts,
       limits: c.limits.map((l) => ({ limitName: l.limitName, minAmount: l.minAmount })),
     })),
     endorsements: s.endorsements.map((e) => ({

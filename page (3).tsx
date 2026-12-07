@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, count, eq } from "drizzle-orm";
-import { franchisees, franchisors, locations } from "@/db/schema";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { deficiencies, franchisees, franchisors, locations } from "@/db/schema";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { createFranchisee } from "@/lib/actions";
@@ -33,6 +33,14 @@ export default async function FranchisorPage({ params }: { params: Promise<{ id:
     .groupBy(franchisees.id)
     .orderBy(asc(franchisees.legalName));
 
+  // Open + confirmed deficiencies per franchisee.
+  const open = await db
+    .select({ franchiseeId: deficiencies.franchiseeId, n: count() })
+    .from(deficiencies)
+    .where(and(eq(deficiencies.franchisorId, id), inArray(deficiencies.status, ["OPEN", "APPROVED"])))
+    .groupBy(deficiencies.franchiseeId);
+  const openBy = new Map(open.map((o) => [o.franchiseeId, o.n]));
+
   return (
     <>
       {user.role === "BROKERAGE_ADMIN" && (
@@ -44,7 +52,7 @@ export default async function FranchisorPage({ params }: { params: Promise<{ id:
       <h2>Franchisees</h2>
       <table>
         <thead>
-          <tr><th>Franchisee</th><th>Contact</th><th>Locations</th><th>Status</th></tr>
+          <tr><th>Franchisee</th><th>Contact</th><th>Locations</th><th>Deficiencies</th><th>Status</th></tr>
         </thead>
         <tbody>
           {rows.map((r) => (
@@ -52,10 +60,11 @@ export default async function FranchisorPage({ params }: { params: Promise<{ id:
               <td><Link href={`/franchisees/${r.id}`}>{r.legalName}</Link></td>
               <td>{r.contactEmail}</td>
               <td>{r.locationCount}</td>
+              <td>{openBy.get(r.id) ? <span className="badge off">{openBy.get(r.id)}</span> : "—"}</td>
               <td>{r.active ? <span className="badge">Active</span> : <span className="badge off">Inactive</span>}</td>
             </tr>
           ))}
-          {rows.length === 0 && <tr><td colSpan={4} className="muted">No franchisees yet.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={5} className="muted">No franchisees yet.</td></tr>}
         </tbody>
       </table>
 

@@ -16,6 +16,7 @@ import { canAccessFranchisor } from "./permissions";
 import { checkFile, cleanFileName, MAX_ENDORSEMENTS } from "./file-check";
 import { putFile } from "./storage";
 import { processSubmission } from "./reading/process";
+import { recheckFranchisee, safely } from "./compliance-db";
 import { confidenceThreshold, flattenCertificate, flattenEndorsement } from "./reading/fields";
 import type { StoredExtraction } from "./reading/types";
 
@@ -143,6 +144,7 @@ export async function acceptReadings(_: ActionResult, fd: FormData): Promise<Act
     entityId: sub.id,
     details: { accepted: needed },
   });
+  after(() => safely(() => recheckFranchisee(sub.franchiseeId)));
   revalidatePath("/review", "layout");
   revalidatePath(`/franchisees/${sub.franchiseeId}`);
   return { ok: "Readings accepted." };

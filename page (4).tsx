@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { can, canAccessFranchisor } from "@/lib/permissions";
 import { scopeLabels } from "@/lib/scope-labels";
 import { COVERAGE_TYPES, ENDORSEMENT_TYPES, LIMIT_SUGGESTIONS, formatDollars } from "@/lib/coverage";
+import { umbrellaCountsFor } from "@/lib/requirements";
 import { addCoverage, addEndorsement, removeCoverage, removeEndorsement, saveSetDetails } from "@/lib/requirement-actions";
 import { ActionForm } from "@/components/ActionForm";
 
@@ -89,6 +90,7 @@ export default async function RequirementSetPage({ params }: { params: Promise<{
                     {c.limits.map((l) => (
                       <div key={l.id}>{l.limitName}: {formatDollars(l.minAmount)}</div>
                     ))}
+                    {umbrellaCountsFor(c) && <div className="muted">Umbrella / excess counts toward these limits</div>}
                   </>
                 )}
               </td>
@@ -130,6 +132,11 @@ export default async function RequirementSetPage({ params }: { params: Promise<{
               <input type="checkbox" name="statutory" style={{ width: "auto", marginRight: 6 }} />
               Statutory limits (e.g. workers compensation)
             </label>
+            <label style={{ fontWeight: 400 }}>
+              <input type="checkbox" name="umbrellaCounts" style={{ width: "auto", marginRight: 6 }} />
+              Automobile Liability only: an umbrella / excess policy may count toward these limits
+            </label>
+            <p className="muted" style={{ margin: "4px 0 0" }}>General Liability always counts an umbrella / excess policy toward its limits.</p>
             <datalist id="limit-names">{ALL_LIMIT_NAMES.map((n) => <option key={n} value={n} />)}</datalist>
             <label>Minimum limits (amounts like 1,000,000 or 1M)</label>
             {Array.from({ length: LIMIT_ROWS }, (_, i) => (

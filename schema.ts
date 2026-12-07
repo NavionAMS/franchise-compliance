@@ -1,7 +1,7 @@
 // Database schema — Step 1 (foundation)
 // Each franchisor is a tenant. Every record that belongs to a franchisor
 // carries franchisorId so queries can always be filtered by tenant.
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import { bigint, boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
@@ -72,6 +72,7 @@ export const locations = pgTable(
     unitNumber: text("unit_number"),
     address: text("address").notNull(),
     brandId: text("brand_id").references(() => brands.id),
+    complianceCheckedAt: timestamp("compliance_checked_at", { withTimezone: true }),
     openDate: timestamp("open_date", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -178,6 +179,9 @@ export const coverageRequirements = pgTable(
     // false = a specific set saying this coverage is NOT required there
     required: boolean("required").notNull().default(true),
     statutory: boolean("statutory").notNull().default(false), // e.g. workers comp statutory limits
+    // Automobile liability: whether an umbrella/excess limit may count toward
+    // these limits. (General liability always counts the umbrella.)
+    umbrellaCounts: boolean("umbrella_counts").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("coverage_req_set_type_uq").on(t.setId, t.coverageType)],
@@ -327,6 +331,46 @@ export const submissionLocationRelations = relations(submissionLocations, ({ one
 export const documentRelations = relations(documents, ({ one }) => ({
   submission: one(submissions, { fields: [documents.submissionId], references: [submissions.id] }),
 }));
+
+// ---------- Compliance (step 5) ----------
+
+export const deficiencyStatusEnum = pgEnum("deficiency_status", [
+  "OPEN", // found by the system; sent to franchisor and franchisee
+  "APPROVED", // franchisor confirmed it (possibly with edited wording)
+  "DISMISSED", // franchisor decided it doesn't apply; hidden from the franchisee
+  "RESOLVED", // no longer found (fixed by a new upload or a requirement change)
+]);
+
+// One problem found at one location. Re-checks update these rows rather than
+// creating new ones, matched by fingerprint (location + kind + item + requirement).
+export const deficiencies = pgTable(
+  "deficiencies",
+  {
+    id: id(),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    franchiseeId: text("franchisee_id").notNull().references(() => franchisees.id),
+    locationId: text("location_id").notNull().references(() => locations.id),
+    fingerprint: text("fingerprint").notNull(),
+    code: text("code").notNull(),
+    item: text("item").notNull(),
+    required: text("required").notNull(),
+    found: text("found").notNull(),
+    message: text("message").notNull(), // the system's wording
+    franchisorMessage: text("franchisor_message"), // the franchisor's edited wording, if any
+    status: deficiencyStatusEnum("status").notNull().default("OPEN"),
+    dismissReason: text("dismiss_reason"),
+    decidedById: text("decided_by_id").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("deficiencies_live_fingerprint_uq").on(t.fingerprint).where(sql`${t.status} <> 'RESOLVED'`),
+    index("deficiencies_franchisee_idx").on(t.franchiseeId, t.status),
+    index("deficiencies_franchisor_idx").on(t.franchisorId, t.status),
+  ],
+);
 
 export const auditLogRelations = relations(auditLog, ({ one }) => ({
   actor: one(users, { fields: [auditLog.actorId], references: [users.id] }),

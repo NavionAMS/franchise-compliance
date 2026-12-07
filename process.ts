@@ -4,6 +4,7 @@ import { documents, submissions } from "@/db/schema";
 import { db } from "../db";
 import { recordAudit } from "../audit";
 import { getFile } from "../storage";
+import { recheckFranchisee, safely } from "../compliance-db";
 import { ReadError, readCertificateWithClaude, readEndorsementWithClaude } from "./claude";
 import { confidenceThreshold, flattenCertificate, flattenEndorsement } from "./fields";
 import { sampleCertificate, sampleEndorsement } from "./sample";
@@ -79,6 +80,7 @@ export async function processSubmission(submissionId: string): Promise<void> {
     details: { uncertain, failed },
   });
   // Step 6 sends the "Review needed" email to the franchisor here.
+  if (status === "READY") await safely(() => recheckFranchisee(sub.franchiseeId));
 }
 
 // Picks up submissions left in READING (e.g. the server restarted mid-read).

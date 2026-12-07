@@ -4,6 +4,7 @@
 // Only franchisor users edit requirements (the franchisor builds them);
 // brokerage admins and franchisors can assign brands and sizes.
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -22,6 +23,7 @@ import { actor, DENIED, firstIssue, isResult, text, type ActionResult } from "./
 import type { CurrentUser } from "./auth";
 import { canAccessFranchisee, canAccessFranchisor } from "./permissions";
 import { COVERAGE_TYPES, ENDORSEMENT_TYPES, parseDollars } from "./coverage";
+import { recheckFranchisee, recheckFranchisor, safely } from "./compliance-db";
 
 const reqPath = (franchisorId: string) => `/franchisors/${franchisorId}/requirements`;
 
@@ -34,6 +36,8 @@ async function editableSet(user: CurrentUser, setId: string) {
 
 function changed(user: CurrentUser, franchisorId: string, setId: string, action: string, details: unknown) {
   revalidatePath(reqPath(franchisorId), "layout");
+  // Requirements changed: re-check every franchisee of this franchisor.
+  after(() => safely(() => recheckFranchisor(franchisorId)));
   return recordAudit({ actorId: user.id, franchisorId, action, entityType: "RequirementSet", entityId: setId, details });
 }
 
@@ -156,6 +160,7 @@ const CoverageForm = z.object({
   coverageType: z.enum(COVERAGE_TYPES, { errorMap: () => ({ message: "Choose a coverage." }) }),
   mode: z.enum(["required", "not_required"]),
   statutory: z.string().optional(),
+  umbrellaCounts: z.string().optional(),
 });
 
 export async function addCoverage(_: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -170,6 +175,10 @@ export async function addCoverage(_: ActionResult, fd: FormData): Promise<Action
     return { error: "Franchise-wide coverages are always required. Use a specific rule set to exempt someone." };
   }
   const statutory = required && parsed.data.statutory === "on";
+  const umbrellaCounts = required && parsed.data.umbrellaCounts === "on";
+  if (umbrellaCounts && parsed.data.coverageType !== "Automobile Liability") {
+    return { error: "The umbrella option is for Automobile Liability. (General liability always counts the umbrella.)" };
+  }
 
   const limits: { limitName: string; minAmount: number }[] = [];
   for (let i = 0; i < LIMIT_ROWS; i++) {
@@ -193,7 +202,7 @@ export async function addCoverage(_: ActionResult, fd: FormData): Promise<Action
   await db.transaction(async (tx) => {
     const [c] = await tx
       .insert(coverageRequirements)
-      .values({ setId: set.id, coverageType: parsed.data.coverageType, required, statutory })
+      .values({ setId: set.id, coverageType: parsed.data.coverageType, required, statutory, umbrellaCounts })
       .returning();
     if (required && limits.length) {
       await tx.insert(coverageLimits).values(limits.map((l) => ({ ...l, coverageRequirementId: c.id })));
@@ -203,6 +212,7 @@ export async function addCoverage(_: ActionResult, fd: FormData): Promise<Action
     coverageType: parsed.data.coverageType,
     required,
     statutory,
+    umbrellaCounts,
     limits,
   });
   return { ok: `${parsed.data.coverageType} added.` };
@@ -300,6 +310,7 @@ export async function setLocationBrand(_: ActionResult, fd: FormData): Promise<A
     entityId: loc.id,
     details: { brandId },
   });
+  after(() => safely(() => recheckFranchisee(loc.franchiseeId)));
   revalidatePath(`/franchisees/${loc.franchiseeId}`);
   return { ok: "Brand saved." };
 }
@@ -323,6 +334,7 @@ export async function setFranchiseeSizeTier(_: ActionResult, fd: FormData): Prom
     entityId: f.id,
     details: { sizeTierId },
   });
+  after(() => safely(() => recheckFranchisee(f.id)));
   revalidatePath(`/franchisees/${f.id}`);
   return { ok: "Size saved." };
 }

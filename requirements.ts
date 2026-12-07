@@ -22,8 +22,18 @@ export type CoverageRule = {
   coverageType: string;
   required: boolean;
   statutory: boolean;
+  umbrellaCounts?: boolean; // see umbrellaCountsFor()
   limits: { limitName: string; minAmount: number }[];
 };
+
+// Whether an umbrella/excess limit may be added to this coverage's limits.
+// General liability: always (decision). Automobile liability: if the
+// franchisor's requirement says so. Other coverages: never.
+export function umbrellaCountsFor(c: Pick<CoverageRule, "coverageType" | "umbrellaCounts">): boolean {
+  if (c.coverageType === "General Liability") return true;
+  if (c.coverageType === "Automobile Liability") return !!c.umbrellaCounts;
+  return false;
+}
 
 export type EndorsementRule = {
   coverageType: string;

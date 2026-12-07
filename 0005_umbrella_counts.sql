@@ -1,0 +1,1 @@
+ALTER TABLE "coverage_requirements" ADD COLUMN "umbrella_counts" boolean DEFAULT false NOT NULL;
