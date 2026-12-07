@@ -45,6 +45,26 @@ export function validateUserShape(u: {
   return null;
 }
 
+export type InviteTarget = {
+  role: Role;
+  franchisorId: string | null;
+  franchiseeId: string | null;
+};
+
+// Who may invite whom. (That the franchisee belongs to the franchisor
+// is checked against the database by the caller.)
+//  - Brokerage admins may invite anyone.
+//  - Franchisor users may invite other users of their own franchisor,
+//    and users for their own franchisees.
+//  - Franchisee users may not invite.
+export function canInvite(actor: SessionUser, target: InviteTarget): boolean {
+  if (validateUserShape(target) !== null) return false;
+  if (actor.role === "BROKERAGE_ADMIN") return true;
+  if (actor.role !== "FRANCHISOR" || !actor.franchisorId) return false;
+  if (target.role === "BROKERAGE_ADMIN") return false;
+  return target.franchisorId === actor.franchisorId;
+}
+
 export function canAccessFranchisor(user: SessionUser, franchisorId: string): boolean {
   if (user.role === "BROKERAGE_ADMIN") return true;
   return user.franchisorId === franchisorId;

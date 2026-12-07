@@ -3,6 +3,7 @@ import {
   can,
   canAccessFranchisee,
   canAccessFranchisor,
+  canInvite,
   franchiseeScope,
   franchisorScope,
   validateUserShape,
@@ -57,6 +58,34 @@ describe("tenant access", () => {
 
   it("refuses to build a filter for a user missing its tenant", () => {
     expect(() => franchiseeScope({ ...alphaFranchisor, franchisorId: null })).toThrow();
+  });
+});
+
+describe("invites", () => {
+  const franchisorUser = { role: "FRANCHISOR" as const, franchisorId: "alpha", franchiseeId: null };
+  const franchiseeUser = { role: "FRANCHISEE" as const, franchisorId: "alpha", franchiseeId: "u102" };
+  const adminUser = { role: "BROKERAGE_ADMIN" as const, franchisorId: null, franchiseeId: null };
+
+  it("brokerage admin can invite any valid user", () => {
+    expect(canInvite(admin, adminUser)).toBe(true);
+    expect(canInvite(admin, franchisorUser)).toBe(true);
+    expect(canInvite(admin, { ...franchiseeUser, franchisorId: "beta", franchiseeId: "b7" })).toBe(true);
+  });
+
+  it("franchisor can invite within its own franchise only", () => {
+    expect(canInvite(alphaFranchisor, franchisorUser)).toBe(true);
+    expect(canInvite(alphaFranchisor, franchiseeUser)).toBe(true);
+    expect(canInvite(alphaFranchisor, { ...franchisorUser, franchisorId: "beta" })).toBe(false);
+    expect(canInvite(alphaFranchisor, { ...franchiseeUser, franchisorId: "beta" })).toBe(false);
+    expect(canInvite(alphaFranchisor, adminUser)).toBe(false);
+  });
+
+  it("franchisees cannot invite", () => {
+    expect(canInvite(alphaUnit101, franchiseeUser)).toBe(false);
+  });
+
+  it("rejects badly shaped invites", () => {
+    expect(canInvite(admin, { role: "FRANCHISEE", franchisorId: "alpha", franchiseeId: null })).toBe(false);
   });
 });
 

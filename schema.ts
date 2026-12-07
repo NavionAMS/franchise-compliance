@@ -96,7 +96,28 @@ export const auditLog = pgTable(
   ],
 );
 
-export const franchisorRelations = relations(franchisors, ({ many }) => ({
+// A pending invitation. The invitee follows a one-time link to set a password,
+// which creates their user. Only a hash of the link's token is stored.
+export const invites = pgTable(
+  "invites",
+  {
+    id: id(),
+    tokenHash: text("token_hash").notNull().unique(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    role: roleEnum("role").notNull(),
+    franchisorId: text("franchisor_id").references(() => franchisors.id),
+    franchiseeId: text("franchisee_id").references(() => franchisees.id),
+    invitedById: text("invited_by_id").notNull().references(() => users.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("invites_franchisor_idx").on(t.franchisorId), index("invites_email_idx").on(t.email)],
+);
+
+export const franchisorRelations =relations(franchisors, ({ many }) => ({
   franchisees: many(franchisees),
   users: many(users),
 }));

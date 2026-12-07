@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { users } from "@/db/schema";
+import { franchisees, franchisors, users } from "@/db/schema";
 import { db } from "./db";
 import { recordAudit } from "./audit";
 import { can, type Capability, type SessionUser } from "./permissions";
@@ -21,7 +21,7 @@ export async function hashPassword(password: string): Promise<string> {
 export async function logIn(email: string, password: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const fail = { ok: false as const, error: "Email or password is incorrect." };
   const user = await db.query.users.findFirst({ where: eq(users.email, email.trim().toLowerCase()) });
-  if (!user || !user.active) {
+  if (!user || !(await accountUsable(user))) {
     // Spend the same time as a real check so timing doesn't reveal the email.
     dummyHash ??= await bcrypt.hash("not-a-real-password", BCRYPT_ROUNDS);
     await bcrypt.compare(password, dummyHash);
@@ -77,6 +77,21 @@ export async function logOut() {
   }
 }
 
+// A user can sign in only if they, their franchisor and their franchisee
+// (where they have one) are all active.
+async function accountUsable(u: { active: boolean; franchisorId: string | null; franchiseeId: string | null }) {
+  if (!u.active) return false;
+  if (u.franchisorId) {
+    const f = await db.query.franchisors.findFirst({ where: eq(franchisors.id, u.franchisorId) });
+    if (!f?.active) return false;
+  }
+  if (u.franchiseeId) {
+    const f = await db.query.franchisees.findFirst({ where: eq(franchisees.id, u.franchiseeId) });
+    if (!f?.active) return false;
+  }
+  return true;
+}
+
 export type CurrentUser = SessionUser & { name: string; email: string };
 
 // Reads the session and re-checks the user in the database, so a
@@ -85,7 +100,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const claims = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!claims) return null;
   const user = await db.query.users.findFirst({ where: eq(users.id, claims.sub) });
-  if (!user || !user.active) return null;
+  if (!user || !(await accountUsable(user))) return null;
   return {
     id: user.id,
     role: user.role,

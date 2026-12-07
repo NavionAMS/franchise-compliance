@@ -59,6 +59,13 @@ Later phases: help pulling requirements out of an FDD, agent logins, franchisor 
 
 **Step 1 (foundation) is done:** database schema, email/password logins, three roles, franchisor tenants (each franchisor and franchisee sees only its own data), and an append-only audit log. The dashboard is a placeholder that shows each user the franchisees they're allowed to see.
 
+**Step 2 (setup screens) is done:**
+
+- Brokerage admins add franchisors, franchisees (with the email used for reminders) and locations, and can deactivate a franchisee. Deactivating a franchisee also signs out and blocks its users.
+- Users join by invite only. Brokerage admins can invite anyone; franchisor users can invite colleagues and users for their own franchisees; franchisees can't invite. An invite is a one-time sign-up link, valid 7 days, that can be revoked. Until email sending is built (step 6), the link is shown on screen to copy and send.
+- Users can be deactivated and reactivated by whoever could have invited them.
+- Every change is recorded in the audit log.
+
 Two-factor login is planned but not built yet.
 
 ## Running it locally
@@ -88,6 +95,10 @@ src/lib/auth.ts           login, logout, current user, page guards
 src/lib/session-token.ts  signed session cookies
 src/lib/audit.ts          audit log writer
 src/middleware.ts         sends signed-out visitors to /login
-src/app/                  pages (login, dashboard)
+src/lib/actions.ts        form actions (add franchisor, invite user, ...)
+src/lib/invites.ts        invite links: create, accept
+src/components/           shared form and people/invite list
+src/app/(app)/            signed-in pages: dashboard, franchisors, franchisees, brokerage team
+src/app/login, invite/    signed-out pages
 scripts/seed.ts           dummy data
 ```
