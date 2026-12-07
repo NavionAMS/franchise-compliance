@@ -249,6 +249,85 @@ export const userRelations = relations(users, ({ one }) => ({
   franchisee: one(franchisees, { fields: [users.franchiseeId], references: [franchisees.id] }),
 }));
 
+// ---------- Certificate uploads and reading (step 4) ----------
+
+export const submissionStatusEnum = pgEnum("submission_status", [
+  "READING", // uploaded, being read
+  "NEEDS_REVIEW", // some readings uncertain, or the documents couldn't be read: franchisor decides
+  "READY", // all readings accepted (automatically or by the franchisor)
+  "REUPLOAD_REQUESTED", // franchisor asked the franchisee for a clearer or correct copy
+]);
+
+// One upload by a franchisee: a certificate plus any endorsements.
+export const submissions = pgTable(
+  "submissions",
+  {
+    id: id(),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    franchiseeId: text("franchisee_id").notNull().references(() => franchisees.id),
+    uploadedById: text("uploaded_by_id").notNull().references(() => users.id),
+    status: submissionStatusEnum("status").notNull().default("READING"),
+    readError: text("read_error"), // set when the documents couldn't be read at all
+    reviewedById: text("reviewed_by_id").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reuploadReason: text("reupload_reason"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("submissions_franchisor_status_idx").on(t.franchisorId, t.status),
+    index("submissions_franchisee_idx").on(t.franchiseeId),
+  ],
+);
+
+// Which locations a submission covers.
+export const submissionLocations = pgTable(
+  "submission_locations",
+  {
+    submissionId: text("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),
+    locationId: text("location_id").notNull().references(() => locations.id),
+  },
+  (t) => [uniqueIndex("submission_locations_pk").on(t.submissionId, t.locationId)],
+);
+
+export const documentKindEnum = pgEnum("document_kind", ["CERTIFICATE", "ENDORSEMENT"]);
+
+// An uploaded file. The file itself is stored encrypted outside the database.
+export const documents = pgTable(
+  "documents",
+  {
+    id: id(),
+    submissionId: text("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    kind: documentKindEnum("kind").notNull(),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    sha256: text("sha256").notNull(),
+    storageKey: text("storage_key").notNull(),
+    // What the reader found: fields with values and confidence (see src/lib/reading).
+    extraction: jsonb("extraction"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("documents_submission_idx").on(t.submissionId)],
+);
+
+export const submissionRelations = relations(submissions, ({ many, one }) => ({
+  documents: many(documents),
+  locations: many(submissionLocations),
+  franchisee: one(franchisees, { fields: [submissions.franchiseeId], references: [franchisees.id] }),
+}));
+
+export const submissionLocationRelations = relations(submissionLocations, ({ one }) => ({
+  submission: one(submissions, { fields: [submissionLocations.submissionId], references: [submissions.id] }),
+  location: one(locations, { fields: [submissionLocations.locationId], references: [locations.id] }),
+}));
+
+export const documentRelations = relations(documents, ({ one }) => ({
+  submission: one(submissions, { fields: [documents.submissionId], references: [submissions.id] }),
+}));
+
 export const auditLogRelations = relations(auditLog, ({ one }) => ({
   actor: one(users, { fields: [auditLog.actorId], references: [users.id] }),
 }));

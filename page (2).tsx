@@ -12,6 +12,7 @@ import { SCOPE_LABEL } from "@/lib/requirements";
 import { formatDollars } from "@/lib/coverage";
 import { ActionForm } from "@/components/ActionForm";
 import { PeopleSection } from "@/components/PeopleSection";
+import { Submissions } from "@/components/Submissions";
 
 // One franchisee: size, locations (with brand), the insurance requirements
 // that apply to each location, and its users.
@@ -119,6 +120,13 @@ export default async function FranchiseePage({ params }: { params: Promise<{ id:
           </ActionForm>
         </>
       )}
+
+      <Submissions
+        franchiseeId={id}
+        canUpload={can(user, "certificate.upload") && user.franchiseeId === id && franchisee.active}
+        canReview={can(user, "certificate.review")}
+        locations={locs.map((l) => ({ id: l.id, label: l.unitNumber ? `Unit ${l.unitNumber} · ${l.address}` : l.address }))}
+      />
 
       <h2>Insurance requirements that apply</h2>
       {effective.length === 0 && <p className="muted">Add a location to see its requirements.</p>}

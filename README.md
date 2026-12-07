@@ -76,11 +76,20 @@ Later phases: help pulling requirements out of an FDD, agent logins, franchisor 
 - Only franchisor users edit requirements; brokerage admins see them read-only.
 - Rule resolution lives in `src/lib/requirements.ts` and is unit tested; step 5's compliance engine uses the same function.
 
+**Step 4 (upload and reading) is done:**
+
+- Franchisees upload a certificate plus any endorsements (PDF, PNG or JPEG, 10 MB each, 25 MB total) and tick which locations it covers. Only franchisee users can upload; no one can type in or change a certificate value.
+- Files are checked by their contents (a renamed file is refused), stored encrypted (AES-256-GCM), and opened only by the franchisee, its franchisor and brokerage admins.
+- Each document is read in the background by Claude (`src/lib/reading/claude.ts`), which returns every value with a confidence score in a fixed format that's checked before use.
+- Readings below the confidence threshold (default 85%), required values that weren't found, and documents that couldn't be read send the upload to the franchisor's **Review queue**. Otherwise it's accepted automatically.
+- On the review page the franchisor sees every reading beside a link to the document. To accept, they must tick each uncertain reading; or they ask the franchisee for a clearer or correct copy, with a note the franchisee sees. An unreadable document can only be sent back.
+- For development without an API key, `READER=sample` returns fake readings (blocked in production unless `ALLOW_SAMPLE_READER=true`).
+
 Two-factor login is planned but not built yet.
 
 ## Running it locally
 
-Needs Node.js 20+ and PostgreSQL 14+.
+Needs Node.js 20+ and PostgreSQL 14+. To read certificates you also need an Anthropic API key (`ANTHROPIC_API_KEY` in `.env`), and `FILE_ENCRYPTION_KEY` must be set (see `.env.example`).
 
 ```bash
 npm install
@@ -104,6 +113,11 @@ src/lib/scope.ts          tenant rules as database filters
 src/lib/requirements.ts   which requirements apply to a location (unit tested)
 src/lib/coverage.ts       coverage, limit and endorsement names; dollar parsing
 src/lib/requirement-actions.ts  requirement builder form actions
+src/lib/upload-actions.ts upload, accept readings, request re-upload
+src/lib/reading/          certificate/endorsement reading, confidence rules (unit tested)
+src/lib/storage.ts        encrypted file storage
+src/lib/file-check.ts     upload type/size checks (unit tested)
+src/app/files/[id]        opens a stored document for people allowed to see it
 src/lib/auth.ts           login, logout, current user, page guards
 src/lib/session-token.ts  signed session cookies
 src/lib/audit.ts          audit log writer

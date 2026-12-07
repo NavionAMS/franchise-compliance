@@ -99,3 +99,8 @@ select { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-r
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 .crumbs { font-size: 13px; margin-bottom: 4px; }
+.badge.good { background: #e7f6ec; color: #067647; }
+.badge.warn { background: #fef4e6; color: #a15c07; }
+tr.uncertain td { background: #fff8eb; }
+.review-doc { margin-bottom: 28px; }
+textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; min-height: 80px; }

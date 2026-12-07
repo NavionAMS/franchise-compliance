@@ -3,10 +3,10 @@ node_modules/
 out/
 dist/
 coverage/
+uploads/
 .env
 .env.*
 !.env.example
 *.log
-.DS_Store
-uploads/
 *.tsbuildinfo
+.DS_Store
