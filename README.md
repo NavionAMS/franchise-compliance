@@ -113,6 +113,13 @@ Later phases: help pulling requirements out of an FDD, agent logins, franchisor 
 
 **Franchisor coverage lines:** besides the standard list, a franchisor can add its own coverage lines (e.g. Food Contamination) with other names they may be printed under, then require them in any rule set. The reader is told about them, and the compliance check recognizes them. Built-in coverages also recognize common alternate names (E&O for Professional Liability, CGL, Excess, etc.).
 
+**Step 7 (dashboards) is done:**
+
+- **Franchisor dashboard** (their home page): headline numbers (active franchisees, compliant, needing attention, uploads waiting for review, policies expiring in 30 days, lapsed), a franchisee list with status, open deficiencies, next expiration and last upload that can be filtered (needs attention / compliant / set-up incomplete) and searched, policies expiring in the next 90 days, lapsed policies, and a CSV download (one row per location).
+- **Brokerage overview** (admin home page): totals across franchisors, one row per franchisor (compliant %, needing attention, set-up incomplete, waiting for review, expiring in 30 days, lapsed), recent activity. Each franchisor opens to its dashboard as the franchisor sees it.
+- **Franchisee home page**: overall status, what needs attention (deficiencies in the franchisor's wording, lapsed policies, a re-upload request), what's coming up, and a link to upload.
+- A franchisee's status is its least compliant location's: No certificate, Not compliant, Not checked yet, No requirements set, or Compliant (`src/lib/status.ts`, unit tested).
+
 Two-factor login is planned but not built yet.
 
 ## Running it locally
@@ -147,6 +154,8 @@ src/lib/compliance-db.ts  re-checks and deficiency records
 src/lib/compliance-actions.ts  approve / edit / dismiss / reopen, re-check now
 src/lib/email/            email wording (unit tested), outbox and sending, who gets what
 src/lib/jobs.ts           daily job: re-checks, reminders, lapse notices, monthly list
+src/lib/dashboard.ts      dashboard numbers per franchisor
+src/lib/status.ts         location / franchisee compliance status (unit tested)
 src/app/api/jobs/         scheduled job endpoints
 src/lib/reading/          certificate/endorsement reading, confidence rules (unit tested)
 src/lib/storage.ts        encrypted file storage

@@ -1,46 +1,35 @@
-import { redirect } from "next/navigation";
-import { z } from "zod";
-import { getCurrentUser, logIn } from "@/lib/auth";
+import { acceptInviteAction } from "@/lib/actions";
+import { findUsableInvite } from "@/lib/invites";
+import { ActionForm } from "@/components/ActionForm";
 
-const LoginForm = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
-
-async function loginAction(formData: FormData) {
-  "use server";
-  const parsed = LoginForm.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
-  if (!parsed.success) redirect("/login?error=1");
-  const result = await logIn(parsed.data.email, parsed.data.password);
-  if (!result.ok) redirect("/login?error=1");
-  redirect("/dashboard");
-}
-
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string; welcome?: string }>;
-}) {
-  if (await getCurrentUser()) redirect("/dashboard");
-  const { error, welcome } = await searchParams;
+// Signed-out page: the invitee sets a password, which creates their account.
+export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const invite = await findUsableInvite(token);
 
   return (
     <main>
       <div className="card login">
-        <h1>Sign in</h1>
-        <p className="muted">Franchise insurance compliance</p>
-        {welcome && <p className="ok">Your account is ready. Sign in with your new password.</p>}
-        {error && <p className="error">Email or password is incorrect.</p>}
-        <form action={loginAction}>
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" autoComplete="email" required />
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" autoComplete="current-password" required />
-          <button type="submit">Sign in</button>
-        </form>
+        {!invite ? (
+          <>
+            <h1>Invite link not valid</h1>
+            <p className="muted">
+              This link has expired, been used, or been revoked. Ask whoever invited you to send a new one.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1>Welcome, {invite.name}</h1>
+            <p className="muted">Set a password to finish creating your account for {invite.email}.</p>
+            <ActionForm action={acceptInviteAction} submitLabel="Create account">
+              <input type="hidden" name="token" value={token} />
+              <label htmlFor="password">Password (at least 12 characters)</label>
+              <input id="password" name="password" type="password" autoComplete="new-password" minLength={12} required />
+              <label htmlFor="confirm">Confirm password</label>
+              <input id="confirm" name="confirm" type="password" autoComplete="new-password" required />
+            </ActionForm>
+          </>
+        )}
       </div>
     </main>
   );

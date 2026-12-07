@@ -106,3 +106,18 @@ tr.uncertain td { background: #fff8eb; }
 textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; min-height: 80px; }
 details summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-top: 4px; }
 details .stack-form { padding: 10px; margin-top: 6px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 16px 0 8px; }
+.tile { display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; color: var(--ink); text-decoration: none; }
+a.tile:hover { border-color: var(--accent); }
+.tile-alert { border-left: 4px solid var(--danger); }
+.tile-alert .tile-label span { color: var(--danger); }
+.tile-n { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile-label { font-size: 13px; font-weight: 600; margin-top: 4px; }
+.tile-sub { font-size: 12px; margin-top: 2px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.chip { padding: 5px 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; }
+.chip-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filters .search { margin-left: auto; }
+.filters .search input { width: 220px; padding: 5px 10px; }
+td { font-variant-numeric: tabular-nums; }
