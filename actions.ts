@@ -10,31 +10,15 @@ import { z } from "zod";
 import { franchisees, franchisors, invites, locations, users } from "@/db/schema";
 import { db } from "./db";
 import { recordAudit } from "./audit";
-import { getCurrentUser, type CurrentUser } from "./auth";
-import { can, canAccessFranchisee, canInvite, type Capability } from "./permissions";
+import { actor, email, firstIssue, isResult, text, type ActionResult } from "./action-helpers";
+import { canAccessFranchisee, canInvite } from "./permissions";
 import { acceptInvite, createInvite, InviteError } from "./invites";
 
-export type ActionResult = { ok?: string; error?: string; link?: string };
-
-async function actor(capability?: Capability): Promise<CurrentUser | ActionResult> {
-  const user = await getCurrentUser();
-  if (!user) return { error: "Please sign in again." };
-  if (capability && !can(user, capability)) return { error: "You don't have permission to do that." };
-  return user;
-}
-const isResult = (x: CurrentUser | ActionResult): x is ActionResult => !("role" in x);
-
-function firstIssue(e: z.ZodError): string {
-  return e.issues[0]?.message ?? "Please check the form.";
-}
+export type { ActionResult };
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "franchisor";
 }
-
-const text = (label: string, max = 200) =>
-  z.string({ required_error: `${label} is required.` }).trim().min(1, `${label} is required.`).max(max);
-const email = z.string().trim().toLowerCase().email("Enter a valid email address.");
 
 // ---------- Franchisors ----------
 

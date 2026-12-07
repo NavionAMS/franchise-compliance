@@ -2,7 +2,7 @@
 // Each franchisor is a tenant. Every record that belongs to a franchisor
 // carries franchisorId so queries can always be filtered by tenant.
 import { relations } from "drizzle-orm";
-import { boolean, index, jsonb, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -24,6 +24,30 @@ export const franchisors = pgTable("franchisors", {
   updatedAt: updatedAt(),
 });
 
+// Brands a franchisor operates. Each location can be assigned a brand.
+export const brands = pgTable(
+  "brands",
+  {
+    id: id(),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("brands_franchisor_name_uq").on(t.franchisorId, t.name)],
+);
+
+// Franchisee size categories a franchisor defines (e.g. "Single unit", "Multi-unit").
+export const sizeTiers = pgTable(
+  "size_tiers",
+  {
+    id: id(),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("size_tiers_franchisor_name_uq").on(t.franchisorId, t.name)],
+);
+
 export const franchisees = pgTable(
   "franchisees",
   {
@@ -31,6 +55,7 @@ export const franchisees = pgTable(
     franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
     legalName: text("legal_name").notNull(),
     contactEmail: text("contact_email").notNull(),
+    sizeTierId: text("size_tier_id").references(() => sizeTiers.id),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -46,6 +71,7 @@ export const locations = pgTable(
     franchiseeId: text("franchisee_id").notNull().references(() => franchisees.id),
     unitNumber: text("unit_number"),
     address: text("address").notNull(),
+    brandId: text("brand_id").references(() => brands.id),
     openDate: timestamp("open_date", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -117,7 +143,93 @@ export const invites = pgTable(
   (t) => [index("invites_franchisor_idx").on(t.franchisorId), index("invites_email_idx").on(t.email)],
 );
 
-export const franchisorRelations =relations(franchisors, ({ many }) => ({
+// ---------- Requirements (step 3) ----------
+
+export const scopeTypeEnum = pgEnum("requirement_scope", ["FRANCHISE", "BRAND", "SIZE_TIER", "LOCATION"]);
+
+// A set of requirements. Each franchisor has one FRANCHISE set (applies to
+// everyone) and any number of specific sets. For any coverage or endorsement
+// a specific set lists, it replaces the franchise-wide rule.
+export const requirementSets = pgTable(
+  "requirement_sets",
+  {
+    id: id(),
+    franchisorId: text("franchisor_id").notNull().references(() => franchisors.id),
+    scopeType: scopeTypeEnum("scope_type").notNull(),
+    // brand id, size tier id or location id; null for FRANCHISE
+    scopeId: text("scope_id"),
+    fddName: text("fdd_name"), // e.g. "2026 FDD, Item 8"
+    fddDate: date("fdd_date"),
+    certificateHolder: text("certificate_holder"), // required holder name/address
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("requirement_sets_scope_uq").on(t.franchisorId, t.scopeType, t.scopeId).nullsNotDistinct()],
+);
+
+// One required coverage in a set, e.g. General Liability.
+export const coverageRequirements = pgTable(
+  "coverage_requirements",
+  {
+    id: id(),
+    setId: text("set_id").notNull().references(() => requirementSets.id, { onDelete: "cascade" }),
+    coverageType: text("coverage_type").notNull(),
+    // false = a specific set saying this coverage is NOT required there
+    required: boolean("required").notNull().default(true),
+    statutory: boolean("statutory").notNull().default(false), // e.g. workers comp statutory limits
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("coverage_req_set_type_uq").on(t.setId, t.coverageType)],
+);
+
+// Minimum limits for a required coverage, e.g. "Each occurrence" $1,000,000.
+export const coverageLimits = pgTable("coverage_limits", {
+  id: id(),
+  coverageRequirementId: text("coverage_requirement_id")
+    .notNull()
+    .references(() => coverageRequirements.id, { onDelete: "cascade" }),
+  limitName: text("limit_name").notNull(),
+  minAmount: bigint("min_amount", { mode: "number" }).notNull(), // whole dollars
+});
+
+// A required endorsement, e.g. Additional Insured on General Liability.
+export const endorsementRequirements = pgTable(
+  "endorsement_requirements",
+  {
+    id: id(),
+    setId: text("set_id").notNull().references(() => requirementSets.id, { onDelete: "cascade" }),
+    coverageType: text("coverage_type").notNull(),
+    endorsementType: text("endorsement_type").notNull(),
+    wording: text("wording"), // e.g. who must be named as additional insured
+    required: boolean("required").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("endorsement_req_uq").on(t.setId, t.coverageType, t.endorsementType)],
+);
+
+export const requirementSetRelations = relations(requirementSets, ({ many }) => ({
+  coverages: many(coverageRequirements),
+  endorsements: many(endorsementRequirements),
+}));
+
+export const coverageRequirementRelations = relations(coverageRequirements, ({ one, many }) => ({
+  set: one(requirementSets, { fields: [coverageRequirements.setId], references: [requirementSets.id] }),
+  limits: many(coverageLimits),
+}));
+
+export const coverageLimitRelations = relations(coverageLimits, ({ one }) => ({
+  coverage: one(coverageRequirements, {
+    fields: [coverageLimits.coverageRequirementId],
+    references: [coverageRequirements.id],
+  }),
+}));
+
+export const endorsementRequirementRelations = relations(endorsementRequirements, ({ one }) => ({
+  set: one(requirementSets, { fields: [endorsementRequirements.setId], references: [requirementSets.id] }),
+}));
+
+export const franchisorRelations = relations(franchisors, ({ many }) => ({
   franchisees: many(franchisees),
   users: many(users),
 }));

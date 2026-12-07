@@ -16,6 +16,8 @@ export const CAPABILITIES = {
   "franchisee.manage": ["BROKERAGE_ADMIN"],
   "user.invite": ["BROKERAGE_ADMIN", "FRANCHISOR"],
   "requirements.edit": ["FRANCHISOR"],
+  "requirements.view": ["BROKERAGE_ADMIN", "FRANCHISOR", "FRANCHISEE"],
+  "franchisee.classify": ["BROKERAGE_ADMIN", "FRANCHISOR"], // assign brand / size tier
   "certificate.upload": ["FRANCHISEE"],
   "certificate.review": ["FRANCHISOR"], // accept a reading or request a re-upload
   "deficiency.decide": ["FRANCHISOR"], // approve, edit or dismiss

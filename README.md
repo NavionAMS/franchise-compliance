@@ -66,6 +66,16 @@ Later phases: help pulling requirements out of an FDD, agent logins, franchisor 
 - Users can be deactivated and reactivated by whoever could have invited them.
 - Every change is recorded in the audit log.
 
+**Step 3 (requirement builder) is done:**
+
+- Each franchisor has a franchise-wide requirement set (FDD source and date, required certificate holder, notes) plus any number of specific rule sets for a brand, a franchisee size or a single location.
+- A set lists required coverages with minimum limits (or statutory), and required endorsements (additional insured, waiver of subrogation, etc.) with the wording or named party.
+- A specific set replaces the franchise-wide rule for each coverage or endorsement it lists, and can also mark something "not required here". When several specific sets list the same item: location beats brand, brand beats size.
+- Franchisors define their brands and franchisee sizes; brokerage admins and franchisors assign a brand to each location and a size to each franchisee.
+- The franchisee page shows, per location, the requirements that apply and where each rule comes from. Franchisees see this too.
+- Only franchisor users edit requirements; brokerage admins see them read-only.
+- Rule resolution lives in `src/lib/requirements.ts` and is unit tested; step 5's compliance engine uses the same function.
+
 Two-factor login is planned but not built yet.
 
 ## Running it locally
@@ -91,6 +101,9 @@ src/db/schema.ts          database tables
 drizzle/                  SQL migrations
 src/lib/permissions.ts    roles, capabilities, tenant rules (unit tested)
 src/lib/scope.ts          tenant rules as database filters
+src/lib/requirements.ts   which requirements apply to a location (unit tested)
+src/lib/coverage.ts       coverage, limit and endorsement names; dollar parsing
+src/lib/requirement-actions.ts  requirement builder form actions
 src/lib/auth.ts           login, logout, current user, page guards
 src/lib/session-token.ts  signed session cookies
 src/lib/audit.ts          audit log writer

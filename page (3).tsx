@@ -39,6 +39,7 @@ export default async function FranchisorPage({ params }: { params: Promise<{ id:
         <div className="crumbs"><Link href="/franchisors">Franchisors</Link> /</div>
       )}
       <h1>{franchisor.name}</h1>
+      <p><Link href={`/franchisors/${id}/requirements`}>Insurance requirements →</Link></p>
 
       <h2>Franchisees</h2>
       <table>
