@@ -38,9 +38,9 @@ The full spec and decisions live in the project's idea workbook (Claude Doc).
 | Lapse notice | Franchisor | When a policy expires with no renewal uploaded |
 | Monthly expiration list | Franchisor | Once a month |
 
-## Proposed stack
+## Stack
 
-TypeScript (Next.js), PostgreSQL, encrypted file storage for PDFs, Claude API for reading certificates and endorsements, a transactional email service, a daily background job for reminders, role-based logins. Each franchisor is a separate tenant; all changes go to an audit log.
+TypeScript (Next.js), PostgreSQL with Drizzle ORM, encrypted file storage for PDFs, Claude API for reading certificates and endorsements, a transactional email service, a daily background job for reminders, role-based logins. Each franchisor is a separate tenant; all changes go to an audit log.
 
 ## Build order
 
@@ -54,3 +54,40 @@ TypeScript (Next.js), PostgreSQL, encrypted file storage for PDFs, Claude API fo
 8. Pilot: Filta Environmental Kitchen Solutions and Earthwise Pet
 
 Later phases: help pulling requirements out of an FDD, agent logins, franchisor branding and self-service sign-up.
+
+## Status
+
+**Step 1 (foundation) is done:** database schema, email/password logins, three roles, franchisor tenants (each franchisor and franchisee sees only its own data), and an append-only audit log. The dashboard is a placeholder that shows each user the franchisees they're allowed to see.
+
+Two-factor login is planned but not built yet.
+
+## Running it locally
+
+Needs Node.js 20+ and PostgreSQL 14+.
+
+```bash
+npm install
+cp .env.example .env          # then set DATABASE_URL, SESSION_SECRET, SEED_PASSWORD
+npm run db:migrate            # creates the tables
+npm run db:seed               # dummy franchisors, franchisees and users
+npm run dev                   # http://localhost:3000
+```
+
+Dummy logins (password = `SEED_PASSWORD`): `admin@example.com` (brokerage admin), `alpha@example.com` and `beta@example.com` (two separate franchisors), `owner101@example.com` (a franchisee of Alpha).
+
+Other commands: `npm test` (permission and tenant rules), `npm run typecheck`, `npm run build`, `npm run db:generate` (new migration after a schema change).
+
+## Project layout
+
+```
+src/db/schema.ts          database tables
+drizzle/                  SQL migrations
+src/lib/permissions.ts    roles, capabilities, tenant rules (unit tested)
+src/lib/scope.ts          tenant rules as database filters
+src/lib/auth.ts           login, logout, current user, page guards
+src/lib/session-token.ts  signed session cookies
+src/lib/audit.ts          audit log writer
+src/middleware.ts         sends signed-out visitors to /login
+src/app/                  pages (login, dashboard)
+scripts/seed.ts           dummy data
+```
