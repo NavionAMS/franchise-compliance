@@ -11,7 +11,10 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const db = drizzle(pool, { schema });
 
 async function main() {
-  if (process.env.NODE_ENV === "production") throw new Error("Do not seed production");
+  // Dummy users with a shared password must never reach a real server.
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_SEED !== "true") {
+    throw new Error("Seeding is for local development only. Set ALLOW_SEED=true in your local .env to use it.");
+  }
   const password = process.env.SEED_PASSWORD;
   if (!password) throw new Error("Set SEED_PASSWORD in .env");
   const passwordHash = await bcrypt.hash(password, 12);
